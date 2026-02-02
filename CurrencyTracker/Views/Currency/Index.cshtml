@@ -1,0 +1,117 @@
+﻿@{
+    ViewData["Title"] = "שערי חליפין - בנק ישראל";
+}
+
+<div class="container mt-4" dir="rtl">
+    <div class="text-center mb-4">
+        <h1 class="display-5 fw-bold text-primary">מעקב שערי חליפין</h1>
+        <p class="lead">נתונים בזמן אמת מה-API של בנק ישראל</p>
+    </div>
+
+    <div class="d-flex justify-content-center gap-2 mb-4" id="periodButtons">
+        <button class="btn btn-primary shadow-sm" onclick="loadData('week', this)">שבוע</button>
+        <button class="btn btn-outline-primary shadow-sm" onclick="loadData('month', this)">חודש</button>
+        <button class="btn btn-outline-primary shadow-sm" onclick="loadData('halfyear', this)">חצי שנה</button>
+        <button class="btn btn-outline-primary shadow-sm" onclick="loadData('year', this)">שנה</button>
+    </div>
+
+    <div class="card shadow border-0 mb-5">
+        <div class="card-body">
+            <canvas id="currencyChart" style="width:100%; max-height:450px;"></canvas>
+        </div>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-header bg-dark text-white text-center fw-bold">פירוט שערים יומי</div>
+        <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+            <table class="table table-hover mb-0 text-center">
+                <thead class="table-light sticky-top">
+                    <tr>
+                        <th>מטבע</th>
+                        <th>תאריך</th>
+                        <th>שער (ש"ח)</th>
+                    </tr>
+                </thead>
+                <tbody id="ratesTableBody">
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        let myChart;
+
+        document.addEventListener("DOMContentLoaded", () => {
+            loadData('week');
+        });
+
+        async function loadData(period, btn) {
+            if(btn) {
+                document.querySelectorAll('#periodButtons .btn').forEach(b => b.classList.replace('btn-primary', 'btn-outline-primary'));
+                btn.classList.replace('btn-outline-primary', 'btn-primary');
+            }
+            try {
+                const response = await fetch(`/Currency/GetData?period=${period}`);
+                const data = await response.json();
+
+                renderChart(data);
+                renderTable(data);
+            } catch (error) {
+                console.error("Error loading data:", error);
+            }
+        }
+
+     function renderChart(data) {
+            const ctx = document.getElementById('currencyChart').getContext('2d');
+            
+            const labels = [...new Set(data.map(item => new Date(item.date).toLocaleDateString('he-IL')))];
+            
+            const currencyNames = [...new Set(data.map(item => item.currencyName))];
+            const colors = ['#0d6efd', '#198754', '#dc3545', '#ffc107'];
+
+            const datasets = currencyNames.map((name, index) => {
+                return {
+                    label: name,
+                    data: data.filter(item => item.currencyName === name).map(item => item.rate),
+                    borderColor: colors[index],
+                    backgroundColor: colors[index] + '22',
+                    borderWidth: 3,
+                    tension: 0.3, 
+                    pointRadius: 2
+                };
+            });
+
+            if (myChart) myChart.destroy();
+
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'top', rtl: true, labels: { font: { family: 'Segoe UI' } } }
+                    },
+                    scales: {
+                        y: { beginAtZero: false, ticks: { font: { size: 12 } } },
+                        x: { ticks: { font: { size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('ratesTableBody');
+            tbody.innerHTML = data.reverse().map(item => `
+                <tr>
+                    <td class="fw-bold">${item.currencyName}</td>
+                    <td>${new Date(item.date).toLocaleDateString('he-IL')}</td>
+                    <td class="text-primary fw-bold">${item.rate.toFixed(4)}</td>
+                </tr>
+            `).join('');
+        }
+    </script>
+}
